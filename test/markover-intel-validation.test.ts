@@ -244,7 +244,7 @@ test('successful Intel report proves the native host state', () => {
   assert.equal(report.facts.translated, 'false')
 })
 
-test('keeps the importable action and agent launch contract wired', () => {
+test('keeps the importable action and direct agent command wired', () => {
   const root = path.resolve(__dirname, '../..')
   const definition: unknown = JSON.parse(
     fs.readFileSync(path.join(root, 't3.json'), 'utf8')
@@ -263,7 +263,9 @@ test('keeps the importable action and agent launch contract wired', () => {
     icon: 'test'
   })
   const guidance = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8')
-  assert.match(guidance, /single action named `Run Intel\s+Validation`/)
-  assert.match(guidance, /run_project_action_and_resume/)
+  assert.match(guidance, /node scripts\/markover-intel-validation-bootstrap\.js/)
+  assert.match(guidance, /\[run-intel-validation\] Summary:/)
+  assert.match(guidance, /native `x86_64` host/)
+  assert.match(guidance, /`target-drifted` and `dirty-worktree` can\s+exit 0/)
   assert.match(guidance, /clean-machine\s+Intel\/Sonoma acceptance/)
 })

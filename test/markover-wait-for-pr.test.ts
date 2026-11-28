@@ -479,3 +479,18 @@ test('confirms ready observations and emits concise final summaries', () => {
     '[wait-for-pr] Summary: failed: gh failed request timed out'
   )
 })
+
+test('one-shot summaries preserve pending identity and actionable finding keys', () => {
+  const pending = observation()
+  const pendingSummary = formatWaitForPrSummary(decideWaitForPr(pending, pending), pending)
+  assert.match(pendingSummary, /"reason":"review-pending"/)
+  assert.match(pendingSummary, /"pr":210/)
+  assert.match(pendingSummary, new RegExp(`"head":"${HEAD}","base":"${BASE}"`))
+
+  const finding = observation({
+    review: { ...handledReview, ready: false, actionableArtifactKey: 'review:30' }
+  })
+  const findingSummary = formatWaitForPrSummary(decideWaitForPr(finding, finding), finding)
+  assert.match(findingSummary, /"reason":"review-unhandled"/)
+  assert.match(findingSummary, /"reviewArtifactKey":"review:30"/)
+})

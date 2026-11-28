@@ -149,33 +149,34 @@ starts. If the selected instance is already running under this live loop, the
 new watcher attaches to it; an older non-live instance is replaced once so it
 can load the development renderer safely.
 
-### Resumable development startup
+### Prepare a development instance for human QA
 
-Agents prepare a pull-request instance through the saved **Start Dev Build**
-Project Action. The checked-in definition runs the dependency-light
-`scripts/markover-start-dev-build.js` entrypoint, so setup or compilation can
-fail before the application build exists and still leave one classified
-diagnostic summary. Agents list the saved actions, launch the unique eligible
-result, end their turn, and validate the resumed structured result or host
-failure before continuing. A missing or
-disabled saved action is reported before falling back to the direct `npm run
-dev -- --instance dev` loop.
+Run this from the owning pull-request checkout after checking the machine's
+application-focus policy:
+
+```sh
+node scripts/markover-start-dev-build.js --instance dev --await-human
+```
+
+Agents follow [Waiting for shell commands](../../AGENTS.md#waiting-for-shell-commands)
+to collect the result. The launcher can report setup or compilation failure
+before the application build exists.
 
 The launcher owns only setup, build, startup, and readiness. It binds the run
 to the exact Git head and addressed instance, preserves a bounded diagnostic
 tail, and wakes with `build-failed`, `startup-failed`, `port-conflict`,
 `process-exited`, or `timed-out` when intervention is useful. Mechanical
 success includes the watcher PID, app PID, health URL, service instance ID, and
-an explicit startup-ready signal. The importable QA action returns
-`awaiting-human`: the machine is ready, while visual behavior remains
-unaccepted until the user checks it. A direct readiness-only invocation may
-return `ready`; that outcome also makes no visual claim.
+an explicit startup-ready signal. `--await-human` labels successful startup
+`awaiting-human` and the launcher exits. The watcher stays alive across QA
+rounds. The user decides whether the visual behavior passes. Without the flag,
+the launcher reports `ready` for mechanical readiness.
 
 The watcher publishes its current machine-readable receipt under
-`.markover/generated/<instance>/development-watch.json`. A later action run can
+`.markover/generated/<instance>/development-watch.json`. A later run can
 adopt the same exact-head watcher instead of creating a duplicate. A live
 watcher or app with mismatched ownership returns `port-conflict` and is left
-running for the agent to interpret. A fresh action may launch dirty development
+running for the agent to interpret. The launcher can start dirty development
 work, but it will not adopt an already-running watcher for a dirty checkout
 whose exact contents cannot be proven by the receipt.
 
@@ -191,8 +192,7 @@ An edit used by Electron's main process or local backend prints the message
 `restart required` and leaves the running window untouched. Stop and restart
 the loop when that change should enter the application; the loop never turns a
 runtime edit into an automatic app restart. Its receipt remains
-`restart-required`, and `Start Dev Build` reports `startup-failed` rather than
-presenting the stale running binary as ready. Watcher implementation updates hand
+`restart-required`, and the launcher reports `startup-failed`. Watcher implementation updates hand
 the running app to the replacement watcher without quitting it. Generated
 output, dependency directories, Git metadata, and instance state do not trigger
 rebuilds. Keep only one loop per instance and use `npm start` for deterministic
@@ -326,8 +326,14 @@ running process takes precedence only within the addressed identity:
 ## Checks
 
 After focused checks pass, commit the completed slice so the evidence can bind
-to a clean exact head. Agents run the full local pre-PR gate through the saved
-resumable **Run Local CI** Project Action; humans can run the same gate directly:
+to a clean exact head. Agents run the full local gate with its structured
+result and [verify the summary](../../AGENTS.md#full-local-ci):
+
+```sh
+node scripts/markover-local-ci-bootstrap.js
+```
+
+To run the underlying checks directly:
 
 ```sh
 npm run ci:local
