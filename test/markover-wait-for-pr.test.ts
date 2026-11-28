@@ -408,6 +408,39 @@ test('rejects a pull-request thumbs-up that predates the current review summary'
   )
 })
 
+test('accepts a current-head clean Codex receipt with its version marker', () => {
+  const issueComments = [{
+    id: 25,
+    user: { login: 'lastobelus' },
+    author_association: 'OWNER',
+    body: reviewRequest(),
+    created_at: '2026-08-29T10:00:00Z'
+  }, {
+    id: 26,
+    user: { login: 'chatgpt-codex-connector[bot]' },
+    body: [
+      '<!-- codex-review-receipt:v1 -->',
+      '',
+      'Codex Review: Didn\'t find any major issues. What shall we delve into next?',
+      '',
+      `**Reviewed commit:** \`${HEAD.slice(0, 10)}\``
+    ].join('\n'),
+    created_at: '2026-08-29T10:05:00Z'
+  }]
+  const read = (headSha: string) => deriveReviewState({
+    headSha,
+    formalReviews: [],
+    issueComments,
+    reviewComments: [],
+    triggerReactions: [],
+    pullRequestReactions: []
+  })
+  const current = read(HEAD)
+  assert.equal(current.ready, true)
+  assert.equal(current.pending, false)
+  assert.equal(read(BASE).ready, false)
+})
+
 test('requires a handled marker for body-only top-level findings', () => {
   const formalReviews = [{
     id: 30,
@@ -478,4 +511,19 @@ test('confirms ready observations and emits concise final summaries', () => {
     formatWaitForPrFailureSummary(new Error('gh failed\nrequest timed out')),
     '[wait-for-pr] Summary: failed: gh failed request timed out'
   )
+})
+
+test('one-shot summaries preserve pending identity and actionable finding keys', () => {
+  const pending = observation()
+  const pendingSummary = formatWaitForPrSummary(decideWaitForPr(pending, pending), pending)
+  assert.match(pendingSummary, /"reason":"review-pending"/)
+  assert.match(pendingSummary, /"pr":210/)
+  assert.match(pendingSummary, new RegExp(`"head":"${HEAD}","base":"${BASE}"`))
+
+  const finding = observation({
+    review: { ...handledReview, ready: false, actionableArtifactKey: 'review:30' }
+  })
+  const findingSummary = formatWaitForPrSummary(decideWaitForPr(finding, finding), finding)
+  assert.match(findingSummary, /"reason":"review-unhandled"/)
+  assert.match(findingSummary, /"reviewArtifactKey":"review:30"/)
 })

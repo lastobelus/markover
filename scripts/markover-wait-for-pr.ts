@@ -309,11 +309,12 @@ export function deriveReviewState(input: {
   let summaryRequest: IssueComment | null = null
   let completedSummary: IssueComment | null = null
   for (const comment of input.issueComments) {
-    const reviewedCommit = reviewedCommitFromBody(comment.body)
+    const receipt = comment.body?.replace(/^<!-- codex-review-receipt:v1 -->\s*/, '')
+    const reviewedCommit = reviewedCommitFromBody(receipt)
     if (isCodex(comment.user?.login) && currentHeadMatches(reviewedCommit, input.headSha)) {
       const key = `comment:${comment.id}`
       artifacts.push({ key, observedAt: comment.updated_at ?? comment.created_at ?? '' })
-      if (currentHeadMatches(cleanReviewedCommitFromBody(comment.body), input.headSha)) {
+      if (currentHeadMatches(cleanReviewedCommitFromBody(receipt), input.headSha)) {
         readyArtifacts.add(key)
       }
     }
@@ -798,12 +799,12 @@ function observationSummary(observation: WaitObservation): string {
 }
 
 export function formatWaitForPrSummary(
-  decision: Extract<WaitDecision, { kind: 'wake' }>,
+  decision: WaitDecision,
   observation: WaitObservation
 ): string {
   return `[wait-for-pr] Summary: ${JSON.stringify({
     reason: decision.reason,
-    detail: decision.detail,
+    ...(decision.kind === 'wake' ? { detail: decision.detail } : {}),
     pr: observation.pullRequest.number,
     url: observation.pullRequest.url,
     head: observation.pullRequest.headRefOid,
@@ -813,6 +814,7 @@ export function formatWaitForPrSummary(
     reviewPending: observation.review.pending,
     reviewReady: observation.review.ready,
     reviewArtifacts: observation.review.terminalArtifacts.map(({ key }) => key),
+    reviewArtifactKey: observation.review.actionableArtifactKey,
     unresolvedReviewThreads: observation.unresolvedReviewThreads
   })}`
 }
@@ -863,9 +865,18 @@ const sleep = (durationMilliseconds: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, durationMilliseconds))
 
 async function main(): Promise<void> {
+  const args = process.argv.slice(2)
+  const checkOnly = args[0] === '--check'
+  if (args.length !== (checkOnly ? 1 : 0)) {
+    throw new Error('Usage: markover-wait-for-pr.js [--check]')
+  }
   const branch = currentBranch()
   const baseline = readObservation(GITHUB_REPOSITORY, branch)
   assertWaitStart(baseline)
+  if (checkOnly) {
+    process.stdout.write(`${formatWaitForPrSummary(decideWaitForPr(baseline, baseline), baseline)}\n`)
+    return
+  }
   actionReporter.progress({
     state: 'working',
     phase: 'snapshot',
