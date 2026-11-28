@@ -234,15 +234,15 @@ return. Bounded-loss crash/restart durability is tracked separately in issue
 
 ## Waiting for shell commands
 
-Run the commands below directly from the owning checkout. For a foreground
-command, read its exit status and output in the same turn. If the shell
+Run the commands below directly from the owning checkout. A foreground
+command returns its exit status and output in the same turn. If the shell
 returns a background ID for a command whose result you need, call
 `t3_background_wait` with `taskIds` containing the Claude Bash task ID or
 Codex exec session ID. Once it matches, end your turn and read the exit status
 and output on wake. If the tool is unavailable or cannot match the ID, wait
-for that same command with the shell tool's blocking wait. Avoid polling and
-sleep loops. Register the finite command only. Leave development watchers
-running across turns without waiting for them to exit.
+for that same command with the shell tool's blocking wait. Use these waits
+instead of polling or sleep loops. Register only the finite command and
+leave development watchers running across turns.
 
 Set Claude's Bash timeout to 60 minutes (`3600000` ms) for local CI and Intel
 validation. Their own run limits are 30 and 45 minutes, respectively, with
@@ -252,15 +252,20 @@ check that it has stopped before retrying and require a fresh terminal result.
 ### Transitional fallback for older sessions
 
 Before starting a command below that needs a completion wake, check which
-tools this session exposes. If `t3_background_wait` is absent and both
-`list_project_actions` and `run_project_action_and_resume` are present, use
-the corresponding saved Action when the harness permits this thread to
-launch it. Match `Start Dev Build`, `Run Local CI`, or `Run Intel Validation`
-by name from the owning checkout. Require a unique `resumeEligible: true`
-match, launch its returned ID, and end your turn. On wake, check host
-completion and exit status, then apply the same evidence requirements below
-to the structured Action report. If there is no eligible match, run the
-command directly and use the shell tool's blocking wait.
+tools this session actually exposes. If `t3_background_wait` is absent and
+both `list_project_actions` and `run_project_action_and_resume` are present,
+use the corresponding saved Action when the harness permits this thread to
+launch it: `Start Dev Build`, `Run Local CI`, or `Run Intel Validation`,
+listed from the owning checkout and matched by name. Require a unique
+`resumeEligible: true` match, launch its returned ID, and end your turn.
+If this route is unavailable, run the command directly and use the shell
+tool's blocking wait.
+
+On wake, require host completion with exit 0, then check the structured
+Action report's equivalent fields in place of the printed summary: reason
+`awaiting-human` for `Start Dev Build`, `local-ci-passed` for `Run Local CI`,
+and `intel-validation-passed` for `Run Intel Validation`. Verify the target
+and other evidence each section below requires.
 
 ## Human QA development loop
 
@@ -270,11 +275,13 @@ machine interaction policy. If launching or focusing Markover could interrupt
 the user and `application_focus=ask`, ask for that permission immediately before
 the foreground action. Run
 `node scripts/markover-start-dev-build.js --instance dev --await-human`
-and wait for the launcher as described above. Require exit 0 and a
-`[start-dev-build] Summary:` with `outcome: awaiting-human`. Verify the exact
-head, addressed instance, watcher PID, app PID, route, and startup-ready
-evidence. The launcher exits once the app is ready and leaves its watcher
-running. If `human_qa=request-window`, ask for a QA window only
+and wait for it as in [Waiting for shell commands](#waiting-for-shell-commands).
+With `--await-human` the launcher is a finite readiness check: it exits once
+the app is ready and leaves its watcher running, so wait on the launcher
+alone. Require exit 0 and a `[start-dev-build] Summary:` with
+`outcome: awaiting-human`, and verify the exact head, addressed instance,
+watcher PID, app PID, route, and startup-ready evidence. If
+`human_qa=request-window`, ask for a QA window only
 when the instance is ready and before beginning back-and-forth human QA review.
 If it is `defer`, do not ask or wait; report the remaining human acceptance and leave the
 ready instance available. `awaiting-human` means the machine is ready for visual
@@ -289,23 +296,24 @@ instance and finish focused deterministic checks separately.
 
 After focused checks pass, commit the completed slice. From its clean
 checkout, run `node scripts/markover-local-ci-bootstrap.js` and wait for it as
-described above. Require exit 0 and a `[run-local-ci] Summary:` with
-`outcome: passed`, test counts, a passing smoke result, and the expected
-repository, head, base, and command version. `head-changed`, `base-changed`,
-and `dirty-worktree` can exit 0 and leave the gate open. For `failed`,
-`cancelled`, or `timed-out`, diagnose from the bounded log tail. Recheck
-local CI and the hosted PR gate independently.
+in [Waiting for shell commands](#waiting-for-shell-commands). Require exit 0
+and a `[run-local-ci] Summary:` with `outcome: passed`, test counts, a passing
+smoke result, and the expected repository, head, base, and command version.
+`head-changed`, `base-changed`, and `dirty-worktree` can exit 0 and leave
+validation pending. For `failed`, `cancelled`, or `timed-out`, diagnose from
+the bounded log tail. Run local CI and the hosted PR gate independently.
 
 ## Native Intel validation
 
 When a pull request needs native Intel packaging evidence, run
 `node scripts/markover-intel-validation-bootstrap.js` from its exact clean
-checkout on a physical Intel Mac. Wait for it as described above. Require
+checkout on a physical Intel Mac, and wait for it as in
+[Waiting for shell commands](#waiting-for-shell-commands). Require
 exit 0 and a `[run-intel-validation] Summary:` with `outcome: passed`,
 the expected repository, head, base, and command version, and evidence for
 a native `x86_64` host, local-CI counts and smoke, x64 archive checksum,
 preflight, and packaged smoke. `target-drifted` and `dirty-worktree` can
-exit 0 and leave the gate open. Repair any classified environment, CI,
+exit 0 and leave validation pending. Repair any classified environment, CI,
 package, preflight, or smoke failure before retrying.
 
 This is development-host evidence only. It does not satisfy clean-machine
@@ -333,15 +341,16 @@ Use the global `babysit` skill with these settings.
 
 - Base `main`. Review trigger, once per head, exactly:
   `@codex review` then `<!-- markover-review-head: <full-head-sha> -->` on the next line.
-- Use `watch_pull_request` for wakes. After registering it, on each wake, and
-  immediately before merging, run the gate once from the clean checkout of
-  the target PR branch and head. If no safe checkout matches, report it.
-  Build with `npm run build --silent`, then run
+- Use `watch_pull_request` for wakes. Run the one-shot gate after registering
+  the watch, on each wake, and immediately before merging, from the
+  clean checkout of the target PR branch and head (if no safe checkout
+  matches, report it): `npm run build --silent`, then
   `node build/scripts/markover-wait-for-pr.js --check`.
 - Require exit 0 and a `[wait-for-pr] Summary:` naming the expected PR, head,
-  and current base. `reason: ready` is the merge gate. Triage other reasons
-  with `babysit` and end the turn when the watch has pending gates. If the
-  watch is unavailable, report the pending gate from the one-shot check.
+  and current base. `reason: ready`, which covers that head's CI and review
+  evidence, is the merge gate. Triage other reasons with `babysit` and end the
+  turn while the watch has pending gates. If the watch is unavailable, report
+  the pending gate from the one-shot check.
 - Declining a body-only or top-level finding: post `<!-- markover-review-handled: <comment-or-review-key> head: <full-head-sha> -->` with the summary's `reviewArtifactKey`.
 - Read the slice boundary (the addressed issue's acceptance criteria and this PR's work-intent claim) before triage; it decides which findings are in intent. An issue can carry several claims for slices running in parallel, so use the claim that matches this PR.
 - Before merging, read the addressed issue's conversation: comments from other threads are a separate input from Codex reviews. Triage every adjunct item, revision request and finding that bears on this PR like a Codex finding; any resulting push restarts the gates.

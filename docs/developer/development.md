@@ -159,18 +159,18 @@ node scripts/markover-start-dev-build.js --instance dev --await-human
 ```
 
 Agents follow [Waiting for shell commands](../../AGENTS.md#waiting-for-shell-commands)
-to collect the result. The launcher can report setup or compilation failure
-before the application build exists.
+to collect the result. The launcher is dependency-light, so it still reports a
+classified setup or compilation failure before the application build exists.
 
 The launcher owns only setup, build, startup, and readiness. It binds the run
 to the exact Git head and addressed instance, preserves a bounded diagnostic
-tail, and wakes with `build-failed`, `startup-failed`, `port-conflict`,
+tail, and reports `build-failed`, `startup-failed`, `port-conflict`,
 `process-exited`, or `timed-out` when intervention is useful. Mechanical
 success includes the watcher PID, app PID, health URL, service instance ID, and
-an explicit startup-ready signal. `--await-human` labels successful startup
-`awaiting-human` and the launcher exits. The watcher stays alive across QA
-rounds. The user decides whether the visual behavior passes. Without the flag,
-the launcher reports `ready` for mechanical readiness.
+an explicit startup-ready signal. With `--await-human`, successful startup
+reports `awaiting-human`. The default is `ready`. The launcher then exits and
+the watcher keeps running across QA rounds. Only the user accepts the visual
+behavior.
 
 The watcher publishes its current machine-readable receipt under
 `.markover/generated/<instance>/development-watch.json`. A later run can
@@ -192,8 +192,9 @@ An edit used by Electron's main process or local backend prints the message
 `restart required` and leaves the running window untouched. Stop and restart
 the loop when that change should enter the application; the loop never turns a
 runtime edit into an automatic app restart. Its receipt remains
-`restart-required`, and the launcher reports `startup-failed`. Watcher implementation updates hand
-the running app to the replacement watcher without quitting it. Generated
+`restart-required`, and the launcher reports `startup-failed`. Watcher
+implementation updates hand the running app to the replacement watcher
+without quitting it. Generated
 output, dependency directories, Git metadata, and instance state do not trigger
 rebuilds. Keep only one loop per instance and use `npm start` for deterministic
 one-shot work. End the loop with Ctrl-C; it asks the addressed instance to quit
@@ -326,8 +327,8 @@ running process takes precedence only within the addressed identity:
 ## Checks
 
 After focused checks pass, commit the completed slice so the evidence can bind
-to a clean exact head. Agents run the full local gate with its structured
-result and [verify the summary](../../AGENTS.md#full-local-ci):
+to a clean exact head. Agents run the full local gate through its bootstrap,
+which prints a structured summary to [verify](../../AGENTS.md#full-local-ci):
 
 ```sh
 node scripts/markover-local-ci-bootstrap.js

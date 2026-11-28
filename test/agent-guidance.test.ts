@@ -88,7 +88,7 @@ test('generic and dedicated agent guidance preserve the same semantics', async (
   assert.match(agents, /markover-review-handled/)
   assert.match(agents, /`watch_pull_request`/)
   assert.match(agents, /node build\/scripts\/markover-wait-for-pr\.js --check/)
-  assert.match(agents, /clean checkout of\s+the target PR branch and head/)
+  assert.match(agents, /clean checkout of the target PR branch and head/)
   assert.match(agents, /naming the expected PR, head,\s+and current base/)
   assert.match(agents, /`reason: ready`/)
   assert.match(agents, /`reviewArtifactKey`/)
