@@ -408,6 +408,39 @@ test('rejects a pull-request thumbs-up that predates the current review summary'
   )
 })
 
+test('accepts a current-head clean Codex receipt with its version marker', () => {
+  const issueComments = [{
+    id: 25,
+    user: { login: 'lastobelus' },
+    author_association: 'OWNER',
+    body: reviewRequest(),
+    created_at: '2026-08-29T10:00:00Z'
+  }, {
+    id: 26,
+    user: { login: 'chatgpt-codex-connector[bot]' },
+    body: [
+      '<!-- codex-review-receipt:v1 -->',
+      '',
+      'Codex Review: Didn\'t find any major issues. What shall we delve into next?',
+      '',
+      `**Reviewed commit:** \`${HEAD.slice(0, 10)}\``
+    ].join('\n'),
+    created_at: '2026-08-29T10:05:00Z'
+  }]
+  const read = (headSha: string) => deriveReviewState({
+    headSha,
+    formalReviews: [],
+    issueComments,
+    reviewComments: [],
+    triggerReactions: [],
+    pullRequestReactions: []
+  })
+  const current = read(HEAD)
+  assert.equal(current.ready, true)
+  assert.equal(current.pending, false)
+  assert.equal(read(BASE).ready, false)
+})
+
 test('requires a handled marker for body-only top-level findings', () => {
   const formalReviews = [{
     id: 30,

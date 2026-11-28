@@ -309,11 +309,12 @@ export function deriveReviewState(input: {
   let summaryRequest: IssueComment | null = null
   let completedSummary: IssueComment | null = null
   for (const comment of input.issueComments) {
-    const reviewedCommit = reviewedCommitFromBody(comment.body)
+    const receipt = comment.body?.replace(/^<!-- codex-review-receipt:v1 -->\s*/, '')
+    const reviewedCommit = reviewedCommitFromBody(receipt)
     if (isCodex(comment.user?.login) && currentHeadMatches(reviewedCommit, input.headSha)) {
       const key = `comment:${comment.id}`
       artifacts.push({ key, observedAt: comment.updated_at ?? comment.created_at ?? '' })
-      if (currentHeadMatches(cleanReviewedCommitFromBody(comment.body), input.headSha)) {
+      if (currentHeadMatches(cleanReviewedCommitFromBody(receipt), input.headSha)) {
         readyArtifacts.add(key)
       }
     }
